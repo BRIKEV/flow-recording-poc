@@ -7,8 +7,11 @@
 //   PRODUCER  actor ⇢ broker   publish destination
 //   INTERNAL  the app's own spans: a step of the app
 //   log       actor · level    message {fields}, where it was written (⚠ from warn up)
-//   failure   a call that failed answers  actor ← peer  ⚠ reason;  any other span that
-//             failed says  actor · failed  ⚠ reason, where it ended
+//   failure   OTel's two signals, kept apart:
+//             status ERROR: the span failed. A call answers  actor ← peer  ⚠ reason;  any
+//               other span says  actor · failed  ⚠ reason, where it ended
+//             an exception event on a span that did not fail: an exception was recorded,
+//               and the span may have ended well.  actor · exception  ⚠ message
 // The actor is `test` until something enters the app (a SERVER or CONSUMER span, or an
 // app span called straight from the test); inside, it is the app (config.sut).
 import { CLIENT, CONSUMER, ERROR, PRODUCER, SERVER, SEVERITY, exceptions, isDb, sql } from './spans.mjs';
@@ -24,15 +27,21 @@ function message(a, fallback) {
   return { key: destination ?? fallback };
 }
 
-// Why a span failed, on one line: the message of its ERROR status, or else of the first
-// exception it recorded. '' when it failed and gave no reason (an HTTP span on a 4xx or
-// 5xx: the status code is the reason); undefined when it did not fail.
+const oneLine = (text) => cut(String(text ?? '').replace(/\s+/g, ' ').trim(), 100);
+
+// Why a span failed, on one line. A span failed when its status is ERROR, and only then:
+// that is the instrumentation's verdict. The reason is the status message, or else the
+// first exception it recorded. '' when it gave no reason (an HTTP span on a 4xx or 5xx:
+// the status code is the reason); undefined when it did not fail.
 export function failure(s) {
+  if (s.status?.code !== ERROR) return undefined;
   const [exception] = exceptions(s);
-  if (s.status?.code !== ERROR && !exception) return undefined;
-  const reason = s.status?.message || exception?.message || exception?.type || '';
-  return cut(String(reason).replace(/\s+/g, ' ').trim(), 100);
+  return oneLine(s.status.message || exception?.message || exception?.type);
 }
+
+// The exceptions recorded on a span that did not fail, one line each. For OTel an
+// exception event is a fact, not a verdict: the code may have caught it and gone on.
+export const recordedExceptions = (s) => (s.status?.code === ERROR ? [] : exceptions(s).map((e) => oneLine(e.message || e.type)));
 
 // What a span says: { type, peer, text, result }. `inherited` carries the bodies of a
 // flattened test client call to the server span it reached.

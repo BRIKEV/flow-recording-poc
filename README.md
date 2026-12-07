@@ -73,7 +73,7 @@ What it often needs from the app's instrumentation, only in tests, with the app'
 - **Message bodies:** a `publishHook` / `consumeHook` in `@opentelemetry/instrumentation-amqplib`. See [the Rabbit example](examples/express-rabbit-postgres/src/instrumentation.ts).
 - **pino logs, in an app that imports as ESM:** OTel's ESM hook, `register({ include: ['pino'] })` from `import-in-the-middle/register-hooks.mjs`.
 
-A failure shows in the story with its reason, read from the span's status and the exceptions it recorded. A call that failed answers with it (`orders ← db  ⚠ duplicate key value…`); an error inside the app is a line where it happened (`orders · failed  ⚠ …`).
+A failure shows in the story with its reason, read from what OTel already has on the span. A span with status `ERROR` failed: a call answers with the reason (`orders ← db  ⚠ duplicate key value…`), any other span says `orders · failed  ⚠ …` where it ended. An exception recorded on a span that did not fail is a line too, `orders · exception  ⚠ …`: for OTel it is a fact, not a verdict, and the code may have caught it.
 
 If a library the app uses produced no spans, the CLI says so above the stories. Example: `⚠ pg was used but @opentelemetry/instrumentation-pg produced no spans`.
 

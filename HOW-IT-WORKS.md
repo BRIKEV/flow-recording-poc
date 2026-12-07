@@ -115,7 +115,9 @@ Then the app's `flow.config.mjs` can override any of these defaults.
 - **server span:** `POST /webhooks/payments`, with the request body via `payload.mjs`.
 - **db span:** the SQL with its values put in, read as data by `sql.mjs`: `update orders {status: "paid"} where id = 99`.
 - **log:** level and message. `warn` and up get ⚠.
-- **failure:** the reason a span failed: the message of its `ERROR` status, or else of the first exception it recorded. This test has none. A call that failed answers with it (`orders ← db  ⚠ null value in column "item"…`). Any other span that failed, a framework layer or a consumer, says it on a line of its own where it ended (`orders · failed  ⚠ …`).
+- **failure:** OTel's two signals, kept apart. This test has neither.
+  - A span whose status is `ERROR` failed. The reason is the status message, or else the first exception it recorded. A call answers with it (`orders ← db  ⚠ null value in column "item"…`). Any other span, a framework layer or a consumer, says it on a line of its own where it ended (`orders · failed  ⚠ …`).
+  - An exception event on a span that did not fail is a line where the span ended (`orders · exception  ⚠ …`). It says an exception was recorded, not that the span failed: the code may have caught it.
 
 **`layout.mjs`**: puts it on the page:
 - **actors:** `test` until a server span enters the app, then `orders` (`sut` in `flow.config`). So `test → orders`, then `orders → db`.
@@ -143,7 +145,7 @@ These depend on things OTel or Vitest don't promise. They are the first suspects
 |---|---|
 | hide or show a kind of span by default | `render/curate.mjs` (`DEFAULTS`) |
 | change how a span kind reads (`→`, `⇢`, the text) | `render/describe.mjs` |
-| change how a failure reads, or which reason is shown | `render/describe.mjs` (`failure`) |
+| change how a failure reads, or which reason is shown | `render/describe.mjs` (`failure`, `recordedExceptions`) |
 | change how payloads are cut | `render/payload.mjs` (`FIELDS`, string length) |
 | read more SQL shapes | `render/sql.mjs` |
 | change indentation, alignment, the parallel bracket | `render/layout.mjs` |

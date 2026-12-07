@@ -2,7 +2,7 @@
 // says comes from describe.mjs; which lines exist, from curate.mjs.
 import { CLIENT, tree } from './spans.mjs';
 import { decide, shownLog } from './curate.mjs';
-import { describeLog, describeSpan, failure } from './describe.mjs';
+import { describeLog, describeSpan, failure, recordedExceptions } from './describe.mjs';
 
 // The story: the trace as a sequence of messages between actors, in the order they
 // happened. Whatever happens inside the app is indented under the message that entered
@@ -17,8 +17,9 @@ export function story(spans, config) {
 
   // Kept children of a span; a flattened span is replaced by its own kept children. A
   // flattened test client call hands its bodies to the server span it reached.
-  // The span's own logs come in among them, by the order they were written. So does its
-  // failure, where the span ended, unless a flattened span under it already said the same.
+  // The span's own logs come in among them, by the order they were written. So does what
+  // the span says of itself (ownLines), where it ended, unless a flattened span under it
+  // already said the same.
   const visible = (s, inherited) => {
     const items = [
       ...kids(s).flatMap((k) => {
@@ -30,16 +31,18 @@ export function story(spans, config) {
       }),
       ...(s.logs ?? []).filter((l) => shownLog(l, config)).map((l) => ({ order: l.order, end: l.order, d: describeLog(l) })),
     ];
-    const failed = ownFailure(s);
-    if (failed && !items.some((i) => i.d.type === 'failure' && i.d.text === failed.d.text)) items.push(failed);
+    const said = (line) => items.some((i) => i.d.type === 'own' && i.d.label === line.d.label && i.d.text === line.d.text);
+    for (const line of ownLines(s)) if (!said(line)) items.push(line);
     return items.sort((a, b) => a.order - b.order);
   };
 
-  // A span's failure as a line of its own. Not for a call: its failure is its answer.
-  const ownFailure = (s) => {
+  // What a span says of itself, as lines where it ended: that it failed, or the exceptions
+  // it recorded without failing. A call that failed has no line: its failure is its answer.
+  const ownLines = (s) => {
+    const own = (label, text) => ({ order: s.endOrder, end: s.endOrder, d: { type: 'own', label, text: `⚠ ${text}` } });
     const reason = failure(s);
-    if (!reason || describeSpan(s).type === 'call') return undefined;
-    return { order: s.endOrder, end: s.endOrder, d: { type: 'failure', text: `⚠ ${reason}` } };
+    if (reason === undefined) return recordedExceptions(s).map((message) => own('exception', message));
+    return reason && describeSpan(s).type !== 'call' ? [own('failed', reason)] : [];
   };
 
   // A call with nothing under it, the kind that can be shown as one of a parallel group
@@ -49,7 +52,7 @@ export function story(spans, config) {
     // Lines inside start under the receiving actor's name
     const inner = indent + actor.length + 3;
     if (d.type === 'log') say(indent, actor, '·', d.level, d.text);
-    else if (d.type === 'failure') say(indent, actor, '·', 'failed', d.text);
+    else if (d.type === 'own') say(indent, actor, '·', d.label, d.text);
     else if (d.type === 'enter' || (d.type === 'step' && actor !== sut)) {
       say(indent, actor, '→', sut, d.text);
       walk(k, sut, inner);

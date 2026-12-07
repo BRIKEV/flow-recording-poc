@@ -1,5 +1,8 @@
-// A failure must be visible in the story. A span says it failed with its status (ERROR,
-// with a message) or with an exception event; the HTTP status code is only one more sign.
+// A failure must be visible in the story. OTel gives two signals and keeps them apart:
+//   status ERROR        the span failed, with a reason        → "failed"
+//   an exception event  an exception was recorded on the span; it may have ended well
+//                                                             → "exception"
+// The HTTP status code is only one more sign.
 //
 // The recordings here are written by hand, with the fields the renderer reads.
 import assert from 'node:assert/strict';
@@ -84,7 +87,7 @@ test('a failed call with no reason at all is still marked', () => {
   assert.ok(lines([server('/products/:id', 200, [1, 4]), failed]).includes('         bff ← pricing  ⚠'));
 });
 
-test('an exception in a framework layer is a line inside the app, where the layer ended', () => {
+test('an exception recorded on a framework layer is a line inside the app, where the layer ended', () => {
   const handler = span('handler', 'server', [2, 5], {
     scope: ROUTER,
     events: [thrown('Error', 'stock service misconfigured')],
@@ -95,20 +98,58 @@ test('an exception in a framework layer is a line inside the app, where the laye
   });
   assert.deepEqual(lines([server('/throws', 500, [1, 6]), handler, call]), [
     '✔ a test',
-    '  test → bff      GET /throws',
-    '         bff → pricing  GET /prices/42',
-    '         bff ← pricing  200',
-    '         bff · failed   ⚠ stock service misconfigured',
-    '  test ← bff      500 ⚠',
+    '  test → bff        GET /throws',
+    '         bff → pricing    GET /prices/42',
+    '         bff ← pricing    200',
+    '         bff · exception  ⚠ stock service misconfigured',
+    '  test ← bff        500 ⚠',
   ]);
 });
 
-test('the same exception on nested layers is one line', () => {
-  const events = [thrown('Error', 'stock service misconfigured')];
-  const outer = span('outer', 'server', [2, 5], { scope: ROUTER, events });
-  const inner = span('inner', 'outer', [3, 4], { scope: ROUTER, events });
-  const failed = lines([server('/throws', 500, [1, 6]), outer, inner]).filter((l) => l.includes('failed'));
-  assert.deepEqual(failed, ['         bff · failed  ⚠ stock service misconfigured']);
+test('a framework layer whose status is ERROR says it failed', () => {
+  const handler = span('handler', 'server', [2, 3], {
+    scope: ROUTER,
+    status: { code: ERROR, message: 'stock service misconfigured' },
+    events: [thrown('Error', 'stock service misconfigured')],
+  });
+  assert.deepEqual(lines([server('/throws', 500, [1, 4]), handler]), [
+    '✔ a test',
+    '  test → bff     GET /throws',
+    '         bff · failed  ⚠ stock service misconfigured',
+    '  test ← bff     500 ⚠',
+  ]);
+});
+
+test('a call that recorded an exception and did not fail keeps its answer', () => {
+  const retried = pricingCall([2, 3], {
+    events: [thrown('Error', 'timeout, trying again')],
+    attributes: { 'http.response.status_code': 200 },
+  });
+  assert.deepEqual(lines([server('/products/:id', 200, [1, 4]), retried]), [
+    '✔ a test',
+    '  test → bff        GET /products/:id',
+    '         bff → pricing    GET /prices/42',
+    '               bff · exception  ⚠ timeout, trying again',
+    '         bff ← pricing    200',
+    '  test ← bff        200',
+  ]);
+});
+
+test('each exception recorded on a span that did not fail is a line', () => {
+  const handler = span('handler', 'server', [2, 3], {
+    scope: ROUTER,
+    events: [thrown('Error', 'first try'), thrown('Error', 'second try')],
+  });
+  const recorded = lines([server('/products/:id', 200, [1, 4]), handler]).filter((l) => l.includes('exception'));
+  assert.deepEqual(recorded, ['         bff · exception  ⚠ first try', '         bff · exception  ⚠ second try']);
+});
+
+test('the same failure on nested layers is one line', () => {
+  const failed = { status: { code: ERROR, message: 'stock service misconfigured' }, events: [thrown('Error', 'stock service misconfigured')] };
+  const outer = span('outer', 'server', [2, 5], { scope: ROUTER, ...failed });
+  const inner = span('inner', 'outer', [3, 4], { scope: ROUTER, ...failed });
+  const said = lines([server('/throws', 500, [1, 6]), outer, inner]).filter((l) => l.includes('·'));
+  assert.deepEqual(said, ['         bff · failed  ⚠ stock service misconfigured']);
 });
 
 test('a span with no answer line that failed with only a status says so', () => {

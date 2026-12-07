@@ -45,9 +45,9 @@ npm test && npm run story
   test ← orders  404 ⚠
 
 ✔ orders › answers 500 to an order with no item
-  test → orders  POST /orders {quantity: 2}
-         orders → db      insert orders {item: "null", quantity: 2}
-         orders ← db      ⚠ null value in column "item" of relation "orders" violates not-null constraint
-         orders · failed  ⚠ null value in column "item" of relation "orders" violates not-null constraint
-  test ← orders  500 ⚠ "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-…"
+  test → orders     POST /orders {quantity: 2}
+         orders → db         insert orders {item: "null", quantity: 2}
+         orders ← db         ⚠ null value in column "item" of relation "orders" violates not-null constraint
+         orders · exception  ⚠ null value in column "item" of relation "orders" violates not-null constraint
+  test ← orders     500 ⚠ "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-…"
 ```
