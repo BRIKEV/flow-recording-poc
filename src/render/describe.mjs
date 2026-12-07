@@ -11,7 +11,7 @@
 //             failed says  actor · failed  ⚠ reason, where it ended
 // The actor is `test` until something enters the app (a SERVER or CONSUMER span, or an
 // app span called straight from the test); inside, it is the app (config.sut).
-import { CLIENT, CONSUMER, ERROR, PRODUCER, SERVER, SEVERITY, isDb, sql } from './spans.mjs';
+import { CLIENT, CONSUMER, ERROR, PRODUCER, SERVER, SEVERITY, exceptions, isDb, sql } from './spans.mjs';
 import { cut, payload, value } from './payload.mjs';
 import { sqlText, withValues } from './sql.mjs';
 
@@ -28,7 +28,7 @@ function message(a, fallback) {
 // exception it recorded. '' when it failed and gave no reason (an HTTP span on a 4xx or
 // 5xx: the status code is the reason); undefined when it did not fail.
 export function failure(s) {
-  const [exception] = s.exceptions ?? [];
+  const [exception] = exceptions(s);
   if (s.status?.code !== ERROR && !exception) return undefined;
   const reason = s.status?.message || exception?.message || exception?.type || '';
   return cut(String(reason).replace(/\s+/g, ' ').trim(), 100);

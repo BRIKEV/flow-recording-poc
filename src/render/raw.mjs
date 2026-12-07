@@ -1,6 +1,6 @@
 // The raw view: every span of the recording, as a tree, nothing curated. For when the
 // story hides something you need to see.
-import { KIND, sql, tree } from './spans.mjs';
+import { KIND, exceptions, sql, tree } from './spans.mjs';
 
 const oneLine = (text) => String(text).replace(/\s+/g, ' ').trim();
 
@@ -24,7 +24,7 @@ export function raw(spans) {
       else out.push('  '.repeat(depth + 1) + `[log] ${k.log.level} ${typeof k.log.body === 'string' ? k.log.body : JSON.stringify(k.log.body)}${k.log.phase === 'hook' ? ' (hook)' : ''}`);
     }
     // The exceptions the span recorded, last: a span records one as it fails
-    for (const e of s.exceptions ?? []) out.push('  '.repeat(depth + 1) + `[exception] ${oneLine([e.type, e.message].filter(Boolean).join(': '))}`);
+    for (const e of exceptions(s)) out.push('  '.repeat(depth + 1) + `[exception] ${oneLine([e.type, e.message].filter(Boolean).join(': '))}`);
   };
   walk(root, 0);
   return out.join('\n');

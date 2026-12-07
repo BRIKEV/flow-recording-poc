@@ -25,13 +25,28 @@ test('a failed span keeps its status and its message', () => {
   assert.deepEqual(span.status, { code: SpanStatusCode.ERROR, message: 'socket hang up' });
 });
 
-test('an exception keeps its type and message, not its stack trace', () => {
-  const span = recorded((s) => s.recordException(new TypeError('price is not a number')));
-  assert.deepEqual(span.exceptions, [{ type: 'TypeError', message: 'price is not a number' }]);
+test('a status set to OK is kept too: the recording does not judge it', () => {
+  const span = recorded((s) => s.setStatus({ code: SpanStatusCode.OK }));
+  assert.equal(span.status.code, SpanStatusCode.OK);
 });
 
-test('a span that did not fail has neither', () => {
-  const span = recorded((s) => s.addEvent('cache miss'));
+// An event as the recording keeps it, without its time
+const events = (span) => span.events.map(({ name, attributes }) => ({ name, attributes }));
+
+test('an exception is kept as the span event OTel recorded, without its stack trace', () => {
+  const span = recorded((s) => s.recordException(new TypeError('price is not a number')));
+  assert.deepEqual(events(span), [
+    { name: 'exception', attributes: { 'exception.type': 'TypeError', 'exception.message': 'price is not a number' } },
+  ]);
+});
+
+test('any other span event is kept as it is', () => {
+  const span = recorded((s) => s.addEvent('cache miss', { key: 'price:42' }));
+  assert.deepEqual(events(span), [{ name: 'cache miss', attributes: { key: 'price:42' } }]);
+});
+
+test('a span with no status and no events has neither field', () => {
+  const span = recorded(() => {});
   assert.equal('status' in span, false);
-  assert.equal('exceptions' in span, false);
+  assert.equal('events' in span, false);
 });

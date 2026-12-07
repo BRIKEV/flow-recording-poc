@@ -80,7 +80,7 @@ Meanwhile, the http seam saw supertest write `{"orderId":99,"amount":25}`. It re
 
 ## 4. `afterEach`: write the recording
 
-`record/recording.js` turns the spans into JSON. From each span it keeps the name, kind, ids, attributes and scope, and, only if the span failed, its `status` (when it is `ERROR`) and the `exceptions` it recorded, by type and message. It adds four things to each one:
+`record/recording.js` turns the spans into JSON. From each span it keeps the name, kind, ids, attributes and scope, and, as OTel has them, its `status` (when it was set) and its span `events` (an exception is the event named `exception`; its stack trace is left out). It adds four things to each one:
 - `order` / `endOrder`: the counter values from the table.
 - `flow.phase`:
   - A span right under the test span is `test` if it started inside the body window, and `hook` otherwise. So 98 and 100 are `hook`.

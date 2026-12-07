@@ -12,6 +12,9 @@ const ERROR = 2;
 const ROUTER = '@opentelemetry/instrumentation-router';
 const config = { sut: 'bff', peers: { 'pricing.example.com': 'pricing' } };
 
+// The span event OTel records for an exception
+const thrown = (type, message) => ({ name: 'exception', attributes: { 'exception.type': type, 'exception.message': message } });
+
 const TEST = { spanId: 'test', name: 'a test', kind: INTERNAL, scope: 'flow-recording', order: 0, endOrder: 99, attributes: { 'flow.test.state': 'pass' } };
 // A span of the test body; `rest` is what the case is about
 const span = (spanId, parentSpanId, [order, endOrder], rest) => ({
@@ -41,7 +44,7 @@ const lines = (spans, cfg = config) => story([TEST, ...spans], cfg).split('\n');
 test('a call that failed with no status code answers with the reason', () => {
   const hangUp = pricingCall([2, 3], {
     status: { code: ERROR, message: 'socket hang up' },
-    exceptions: [{ type: 'Error', message: 'socket hang up' }],
+    events: [thrown('Error', 'socket hang up')],
   });
   assert.deepEqual(lines([server('/products/:id', 200, [1, 4]), hangUp]), [
     '✔ a test',
@@ -57,7 +60,7 @@ test('a failed query answers with the reason', () => {
     kind: CLIENT,
     attributes: { 'db.system.name': 'postgresql', 'db.query.text': 'select 1' },
     status: { code: ERROR, message: 'duplicate key value violates unique constraint "orders_pkey"' },
-    exceptions: [{ type: '23505', message: 'duplicate key value violates unique constraint "orders_pkey"' }],
+    events: [thrown('23505', 'duplicate key value violates unique constraint "orders_pkey"')],
   });
   const answer = lines([server('/orders', 500, [1, 4]), insert]).find((l) => l.includes('← db'));
   assert.equal(answer?.trim(), 'bff ← db   ⚠ duplicate key value violates unique constraint "orders_pkey"');
@@ -84,7 +87,7 @@ test('a failed call with no reason at all is still marked', () => {
 test('an exception in a framework layer is a line inside the app, where the layer ended', () => {
   const handler = span('handler', 'server', [2, 5], {
     scope: ROUTER,
-    exceptions: [{ type: 'Error', message: 'stock service misconfigured' }],
+    events: [thrown('Error', 'stock service misconfigured')],
   });
   const call = span('pricing', 'handler', [3, 4], {
     kind: CLIENT,
@@ -101,9 +104,9 @@ test('an exception in a framework layer is a line inside the app, where the laye
 });
 
 test('the same exception on nested layers is one line', () => {
-  const exceptions = [{ type: 'Error', message: 'stock service misconfigured' }];
-  const outer = span('outer', 'server', [2, 5], { scope: ROUTER, exceptions });
-  const inner = span('inner', 'outer', [3, 4], { scope: ROUTER, exceptions });
+  const events = [thrown('Error', 'stock service misconfigured')];
+  const outer = span('outer', 'server', [2, 5], { scope: ROUTER, events });
+  const inner = span('inner', 'outer', [3, 4], { scope: ROUTER, events });
   const failed = lines([server('/throws', 500, [1, 6]), outer, inner]).filter((l) => l.includes('failed'));
   assert.deepEqual(failed, ['         bff · failed  ⚠ stock service misconfigured']);
 });
@@ -152,7 +155,7 @@ test('the reason is one line, cut when long', () => {
 test('the raw view shows the status message on the span and each exception under it', () => {
   const hangUp = pricingCall([2, 3], {
     status: { code: ERROR, message: 'socket hang up' },
-    exceptions: [{ type: 'ECONNRESET', message: 'socket hang up' }],
+    events: [thrown('ECONNRESET', 'socket hang up')],
   });
   assert.deepEqual(raw([TEST, server('/products/:id', 200, [1, 4]), hangUp]).split('\n'), [
     '[internal] a test',
