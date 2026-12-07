@@ -94,7 +94,7 @@ The package's own tests are in [`test/`](test/). `npm test` at the root runs the
 | Example | Stack | Flows it records |
 |---|---|---|
 | [nest-postgres-slack](examples/nest-postgres-slack/) | NestJS 12, Express, MikroORM 7 → `pg`, Postgres, Slack API (`fetch`, mocked with msw), Vitest | `POST /notes` → Slack `users.info` → db insert → Slack `chat.postMessage` · `POST /notes` with an unknown user → Slack → 404, nothing stored · `GET /notes` → db select · CRUD on `/notes/:id`: get (or 404), update, delete |
-| [express-rabbit-postgres](examples/express-rabbit-postgres/) | Express 5, `pg` (no ORM), Postgres, RabbitMQ (`amqplib`), pino, Vitest | `POST /orders` → db insert → publish `order.created` · `payment.received` consumed from a queue → db update + insert · the same work through a payment webhook · the logs each flow writes · a db insert that fails → 500 |
+| [express-rabbit-postgres](examples/express-rabbit-postgres/) | Express 5, `pg` (no ORM), Postgres, RabbitMQ (`amqplib`), pino, Vitest | `POST /orders` → db insert → publish `order.created` · `payment.received` consumed from a queue → db update + insert · the same work through a payment webhook · the logs each flow writes · a db insert that fails → 500 · a message the consumer rejects |
 | [express-bff-third-party](examples/express-bff-third-party/) | Express 5, axios, two third-party APIs mocked with nock, Vitest | `GET /products/:id` → catalog + pricing in parallel → one view · catalog 404 · pricing down · pricing unreachable (no status code) · catalog failing → 500 |
 
 Each line an example adds for flow recording is marked `← flow recording`. Next candidates: Redis, detached work after a 202, Jest instead of Vitest.

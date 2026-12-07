@@ -7,6 +7,7 @@ Messaging flows: what the app publishes, and what it does with what it consumes,
 | `POST /orders {item, quantity}` | db insert → publish `order.created` → 201 |
 | `POST /orders {quantity}` (no item) | the db insert fails → 500 |
 | message `payment.received` on the `orders.payments` queue | consume → db update order → db insert payment |
+| message `payment.received` with no amount | consume → db update order → the db insert fails → the message is rejected |
 | `POST /webhooks/payments {orderId, amount}` | the same function as the subscriber → 204, or 404 and a `warn` log for an unknown order |
 
 The queue test is real end to end: the test publishes to RabbitMQ, the app's subscriber consumes it, and the test waits for the subscriber's `handled` event (no polling). The webhook test calls the same function through HTTP, so the two stories show the same work entering in two ways.
@@ -50,4 +51,16 @@ npm test && npm run story
          orders ← db         ⚠ null value in column "item" of relation "orders" violates not-null constraint
          orders · exception  ⚠ null value in column "item" of relation "orders" violates not-null constraint
   test ← orders     500 ⚠ "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-…"
+
+✔ orders › rejects a payment message with no amount
+  test → db        insert orders {item: "book", quantity: 2}
+  test ⇢ rabbitmq  publish payment.received to shop {orderId: 1}
+         rabbitmq ⇢ orders    consume payment.received {orderId: 1}
+                    orders → db        update orders {status: "paid"} where id = 1
+                    orders → db        insert payments {order_id: 1, amount: "null"}
+                    orders ← db        ⚠ null value in column "amount" of relation "payments" violates not-null constraint
+                    orders · failed    ⚠ nack called on message without requeue
+  test → db        select payments
 ```
+
+The two failure stories show OTel's two signals. Express records the exception on the request handler and sets no status, so that line says `exception`. `amqplib`'s instrumentation sets the consumer span's status to `ERROR` when the message is rejected, so that line says `failed`.
