@@ -81,4 +81,10 @@ describe('orders', () => {
 
     expect(response.status).toBe(404);
   });
+
+  it('answers 500 to an order with no item', async () => {
+    const response = await request(app).post('/orders').send({ quantity: 2 });
+
+    expect(response.status).toBe(500);
+  });
 });

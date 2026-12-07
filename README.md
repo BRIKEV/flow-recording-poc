@@ -73,6 +73,8 @@ What it often needs from the app's instrumentation, only in tests, with the app'
 - **Message bodies:** a `publishHook` / `consumeHook` in `@opentelemetry/instrumentation-amqplib`. See [the Rabbit example](examples/express-rabbit-postgres/src/instrumentation.ts).
 - **pino logs, in an app that imports as ESM:** OTel's ESM hook, `register({ include: ['pino'] })` from `import-in-the-middle/register-hooks.mjs`.
 
+A failure shows in the story with its reason, read from the span's status and the exceptions it recorded. A call that failed answers with it (`orders ← db  ⚠ duplicate key value…`); an error inside the app is a line where it happened (`orders · failed  ⚠ …`).
+
 If a library the app uses produced no spans, the CLI says so above the stories. Example: `⚠ pg was used but @opentelemetry/instrumentation-pg produced no spans`.
 
 ## The package
@@ -92,8 +94,8 @@ The package's own tests are in [`test/`](test/). `npm test` at the root runs the
 | Example | Stack | Flows it records |
 |---|---|---|
 | [nest-postgres-slack](examples/nest-postgres-slack/) | NestJS 12, Express, MikroORM 7 → `pg`, Postgres, Slack API (`fetch`, mocked with msw), Vitest | `POST /notes` → Slack `users.info` → db insert → Slack `chat.postMessage` · `POST /notes` with an unknown user → Slack → 404, nothing stored · `GET /notes` → db select · CRUD on `/notes/:id`: get (or 404), update, delete |
-| [express-rabbit-postgres](examples/express-rabbit-postgres/) | Express 5, `pg` (no ORM), Postgres, RabbitMQ (`amqplib`), pino, Vitest | `POST /orders` → db insert → publish `order.created` · `payment.received` consumed from a queue → db update + insert · the same work through a payment webhook · the logs each flow writes |
-| [express-bff-third-party](examples/express-bff-third-party/) | Express 5, axios, two third-party APIs mocked with nock, Vitest | `GET /products/:id` → catalog + pricing in parallel → one view · catalog 404 · pricing down |
+| [express-rabbit-postgres](examples/express-rabbit-postgres/) | Express 5, `pg` (no ORM), Postgres, RabbitMQ (`amqplib`), pino, Vitest | `POST /orders` → db insert → publish `order.created` · `payment.received` consumed from a queue → db update + insert · the same work through a payment webhook · the logs each flow writes · a db insert that fails → 500 |
+| [express-bff-third-party](examples/express-bff-third-party/) | Express 5, axios, two third-party APIs mocked with nock, Vitest | `GET /products/:id` → catalog + pricing in parallel → one view · catalog 404 · pricing down · pricing unreachable (no status code) · catalog failing → 500 |
 
 Each line an example adds for flow recording is marked `← flow recording`. Next candidates: Redis, detached work after a 202, Jest instead of Vitest.
 

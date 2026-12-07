@@ -80,7 +80,7 @@ Meanwhile, the http seam saw supertest write `{"orderId":99,"amount":25}`. It re
 
 ## 4. `afterEach`: write the recording
 
-`record/recording.js` turns the spans into JSON and adds four things to each one:
+`record/recording.js` turns the spans into JSON. From each span it keeps the name, kind, ids, attributes and scope, and, only if the span failed, its `status` (when it is `ERROR`) and the `exceptions` it recorded, by type and message. It adds four things to each one:
 - `order` / `endOrder`: the counter values from the table.
 - `flow.phase`:
   - A span right under the test span is `test` if it started inside the body window, and `hook` otherwise. So 98 and 100 are `hook`.
@@ -115,6 +115,7 @@ Then the app's `flow.config.mjs` can override any of these defaults.
 - **server span:** `POST /webhooks/payments`, with the request body via `payload.mjs`.
 - **db span:** the SQL with its values put in, read as data by `sql.mjs`: `update orders {status: "paid"} where id = 99`.
 - **log:** level and message. `warn` and up get ⚠.
+- **failure:** the reason a span failed: the message of its `ERROR` status, or else of the first exception it recorded. This test has none. A call that failed answers with it (`orders ← db  ⚠ null value in column "item"…`). Any other span that failed, a framework layer or a consumer, says it on a line of its own where it ended (`orders · failed  ⚠ …`).
 
 **`layout.mjs`**: puts it on the page:
 - **actors:** `test` until a server span enters the app, then `orders` (`sut` in `flow.config`). So `test → orders`, then `orders → db`.
@@ -142,6 +143,7 @@ These depend on things OTel or Vitest don't promise. They are the first suspects
 |---|---|
 | hide or show a kind of span by default | `render/curate.mjs` (`DEFAULTS`) |
 | change how a span kind reads (`→`, `⇢`, the text) | `render/describe.mjs` |
+| change how a failure reads, or which reason is shown | `render/describe.mjs` (`failure`) |
 | change how payloads are cut | `render/payload.mjs` (`FIELDS`, string length) |
 | read more SQL shapes | `render/sql.mjs` |
 | change indentation, alignment, the parallel bracket | `render/layout.mjs` |

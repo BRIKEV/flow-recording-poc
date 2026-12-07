@@ -4,6 +4,8 @@
 
 export const KIND = ['internal', 'server', 'client', 'producer', 'consumer'];
 export const [SERVER, CLIENT, PRODUCER, CONSUMER] = [1, 2, 3, 4];
+// The span status code of a failure (0 is unset, 1 is ok)
+export const ERROR = 2;
 
 export const sql = (s) => String(s.attributes['db.query.text'] ?? s.attributes['db.statement'] ?? '').replace(/\s+/g, ' ').trim();
 

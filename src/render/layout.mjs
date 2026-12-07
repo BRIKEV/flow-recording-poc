@@ -2,7 +2,7 @@
 // says comes from describe.mjs; which lines exist, from curate.mjs.
 import { CLIENT, tree } from './spans.mjs';
 import { decide, shownLog } from './curate.mjs';
-import { describeLog, describeSpan } from './describe.mjs';
+import { describeLog, describeSpan, failure } from './describe.mjs';
 
 // The story: the trace as a sequence of messages between actors, in the order they
 // happened. Whatever happens inside the app is indented under the message that entered
@@ -17,9 +17,10 @@ export function story(spans, config) {
 
   // Kept children of a span; a flattened span is replaced by its own kept children. A
   // flattened test client call hands its bodies to the server span it reached.
-  // The span's own logs come in among them, by the order they were written.
-  const visible = (s, inherited) =>
-    [
+  // The span's own logs come in among them, by the order they were written. So does its
+  // failure, where the span ended, unless a flattened span under it already said the same.
+  const visible = (s, inherited) => {
+    const items = [
       ...kids(s).flatMap((k) => {
         const action = decide(k, kids(k), config);
         if (action === 'hide') return [];
@@ -28,7 +29,18 @@ export function story(spans, config) {
         return visible(k, k.kind === CLIENT ? bodies : undefined);
       }),
       ...(s.logs ?? []).filter((l) => shownLog(l, config)).map((l) => ({ order: l.order, end: l.order, d: describeLog(l) })),
-    ].sort((a, b) => a.order - b.order);
+    ];
+    const failed = ownFailure(s);
+    if (failed && !items.some((i) => i.d.type === 'failure' && i.d.text === failed.d.text)) items.push(failed);
+    return items.sort((a, b) => a.order - b.order);
+  };
+
+  // A span's failure as a line of its own. Not for a call: its failure is its answer.
+  const ownFailure = (s) => {
+    const reason = failure(s);
+    if (!reason || describeSpan(s).type === 'call') return undefined;
+    return { order: s.endOrder, end: s.endOrder, d: { type: 'failure', text: `⚠ ${reason}` } };
+  };
 
   // A call with nothing under it, the kind that can be shown as one of a parallel group
   const leafCall = (item) => item.d.type === 'call' && !visible(item.span).length;
@@ -37,6 +49,7 @@ export function story(spans, config) {
     // Lines inside start under the receiving actor's name
     const inner = indent + actor.length + 3;
     if (d.type === 'log') say(indent, actor, '·', d.level, d.text);
+    else if (d.type === 'failure') say(indent, actor, '·', 'failed', d.text);
     else if (d.type === 'enter' || (d.type === 'step' && actor !== sut)) {
       say(indent, actor, '→', sut, d.text);
       walk(k, sut, inner);

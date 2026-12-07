@@ -22,16 +22,18 @@ const matches = (m, s) =>
 
 // ---------- layer 1: our defaults ----------
 
+// The last rule that matches wins, so the hide rules go after the flatten one: a socket is
+// also an internal span from an auto-instrumentation, and it must stay hidden.
 const DEFAULTS = [
+  // Framework layers (middlewares, route handlers…) from the auto-instrumentations: keep what
+  // happens inside them. The app's own internal spans are not touched.
+  (s) => s.kind === 0 && s.scope.startsWith('@opentelemetry/instrumentation-') && 'flatten',
   // Plumbing: name resolution and sockets, under every connection
   (s) => /instrumentation-(dns|net)$/.test(s.scope) && 'hide',
   // A db span with no statement is a connection or pool checkout, not something the code asked for
   (s) => isDb(s) && !sql(s) && 'hide',
   // Transaction control is the same in every SQL engine
   (s) => isDb(s) && /^(begin|commit|rollback|start transaction|savepoint|release savepoint)\b/i.test(sql(s)) && 'hide',
-  // Framework layers (middlewares, route handlers…) from the auto-instrumentations: keep what
-  // happens inside them. The app's own internal spans are not touched.
-  (s) => s.kind === 0 && s.scope.startsWith('@opentelemetry/instrumentation-') && 'flatten',
 ];
 
 // A client call that reached a server span of ours (supertest → the app) is one step:

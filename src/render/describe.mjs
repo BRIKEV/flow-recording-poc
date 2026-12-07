@@ -7,9 +7,11 @@
 //   PRODUCER  actor ⇢ broker   publish destination
 //   INTERNAL  the app's own spans: a step of the app
 //   log       actor · level    message {fields}, where it was written (⚠ from warn up)
+//   failure   a call that failed answers  actor ← peer  ⚠ reason;  any other span that
+//             failed says  actor · failed  ⚠ reason, where it ended
 // The actor is `test` until something enters the app (a SERVER or CONSUMER span, or an
 // app span called straight from the test); inside, it is the app (config.sut).
-import { CLIENT, CONSUMER, PRODUCER, SERVER, SEVERITY, isDb, sql } from './spans.mjs';
+import { CLIENT, CONSUMER, ERROR, PRODUCER, SERVER, SEVERITY, isDb, sql } from './spans.mjs';
 import { cut, payload, value } from './payload.mjs';
 import { sqlText, withValues } from './sql.mjs';
 
@@ -22,20 +24,37 @@ function message(a, fallback) {
   return { key: destination ?? fallback };
 }
 
+// Why a span failed, on one line: the message of its ERROR status, or else of the first
+// exception it recorded. '' when it failed and gave no reason (an HTTP span on a 4xx or
+// 5xx: the status code is the reason); undefined when it did not fail.
+export function failure(s) {
+  const [exception] = s.exceptions ?? [];
+  if (s.status?.code !== ERROR && !exception) return undefined;
+  const reason = s.status?.message || exception?.message || exception?.type || '';
+  return cut(String(reason).replace(/\s+/g, ' ').trim(), 100);
+}
+
 // What a span says: { type, peer, text, result }. `inherited` carries the bodies of a
 // flattened test client call to the server span it reached.
 export function describeSpan(s, inherited = {}) {
   const a = s.attributes;
   const status = a['http.response.status_code'] ?? a['http.status_code'] ?? a['rpc.grpc.status_code'];
   const response = payload(a['flow.response.body'] ?? inherited.response);
-  const result = status !== undefined ? `${status}${status >= 400 ? ' ⚠' : ''}${response ? ` ${response}` : ''}` : '';
+  // The answer line: status code, ⚠, why it failed, the body. A call's failure goes in its
+  // answer: it is what came back. A server span's does not: it happened inside the app, and
+  // layout.mjs gives it a line there.
+  const answer = (failed) => {
+    if (status === undefined && failed === undefined) return '';
+    const mark = status >= 400 || failed !== undefined ? '⚠' : '';
+    return [status, mark, failed, response].filter((part) => part !== undefined && part !== '').join(' ');
+  };
   const method = a['http.request.method'] ?? a['http.method'];
   const body = payload(a['flow.request.body'] ?? inherited.request);
   const withBody = (t) => `${t}${body ? ` ${body}` : ''}`;
-  if (isDb(s) && sql(s)) return { type: 'call', peer: 'db', text: cut(sqlText(withValues(sql(s), a)), 120), result: '' };
+  if (isDb(s) && sql(s)) return { type: 'call', peer: 'db', text: cut(sqlText(withValues(sql(s), a)), 120), result: answer(failure(s)) };
   if (s.kind === SERVER) {
     const route = a['http.route'] ?? a['url.path'] ?? a['http.target'];
-    return { type: 'enter', text: withBody(method ? `${method} ${route}` : s.name), result };
+    return { type: 'enter', text: withBody(method ? `${method} ${route}` : s.name), result: answer() };
   }
   if (s.kind === CONSUMER) {
     const m = message(a, s.name);
@@ -49,7 +68,7 @@ export function describeSpan(s, inherited = {}) {
     const url = a['url.full'] ?? a['http.url'];
     const peer = url ? new URL(url).host : a['server.address'] ?? a['rpc.service'] ?? s.name;
     const text = method && url ? `${method} ${new URL(url).pathname}` : s.name;
-    return { type: 'call', peer, text: withBody(text), result };
+    return { type: 'call', peer, text: withBody(text), result: answer(failure(s)) };
   }
   return { type: 'step', text: s.name, result: '' };
 }

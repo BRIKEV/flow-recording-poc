@@ -6,6 +6,8 @@
 //                      did. The story hides hooks: they are setup, not behaviour.
 //   logs               the logs written while it was the active span
 //   flow.*.body        request/response bodies from the http seam
+//   status, exceptions what the span says about its own failure, only when it failed
+import { SpanStatusCode } from '@opentelemetry/api';
 import { endOrder, recordedLogs, startOrder } from './processor.js';
 import { bodyAttributes } from './seams/http-bodies.js';
 
@@ -34,7 +36,20 @@ const toJson = (s) => ({
     ...bodyAttributes(s.spanContext().spanId),
   },
   scope: s.instrumentationScope.name,
+  ...failure(s),
 });
+
+// A failed span: its status when it is ERROR, and the exceptions it recorded, by type and
+// message. Not the stack trace: it is long, and different on every machine.
+function failure(s) {
+  const exceptions = s.events
+    .filter((e) => e.name === 'exception')
+    .map((e) => ({ type: e.attributes?.['exception.type'], message: e.attributes?.['exception.message'] }));
+  return {
+    ...(s.status.code === SpanStatusCode.ERROR && { status: s.status }),
+    ...(exceptions.length > 0 && { exceptions }),
+  };
+}
 
 // The test's own span: the one flow-recording opened, with no parent in the recording
 const rootOf = (spans, byId) => spans.find((s) => s.scope === 'flow-recording' && !byId.has(s.parentSpanId));

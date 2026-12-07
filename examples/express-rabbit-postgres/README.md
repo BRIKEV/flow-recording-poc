@@ -5,6 +5,7 @@ Messaging flows: what the app publishes, and what it does with what it consumes,
 | Entry | Flow |
 |---|---|
 | `POST /orders {item, quantity}` | db insert → publish `order.created` → 201 |
+| `POST /orders {quantity}` (no item) | the db insert fails → 500 |
 | message `payment.received` on the `orders.payments` queue | consume → db update order → db insert payment |
 | `POST /webhooks/payments {orderId, amount}` | the same function as the subscriber → 204, or 404 and a `warn` log for an unknown order |
 
@@ -42,4 +43,11 @@ npm test && npm run story
          orders → db      update orders {status: "paid"} where id = 99
          orders · warn    ⚠ payment for an unknown order {orderId: 99}
   test ← orders  404 ⚠
+
+✔ orders › answers 500 to an order with no item
+  test → orders  POST /orders {quantity: 2}
+         orders → db      insert orders {item: "null", quantity: 2}
+         orders ← db      ⚠ null value in column "item" of relation "orders" violates not-null constraint
+         orders · failed  ⚠ null value in column "item" of relation "orders" violates not-null constraint
+  test ← orders  500 ⚠ "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-…"
 ```
