@@ -4,6 +4,13 @@
 
 export const KIND = ['internal', 'server', 'client', 'producer', 'consumer'];
 export const [SERVER, CLIENT, PRODUCER, CONSUMER] = [1, 2, 3, 4];
+// The span status code of a failure (0 is unset, 1 is ok)
+export const ERROR = 2;
+// The exceptions a span recorded: its span events named `exception`, by type and message
+export const exceptions = (s) =>
+  (s.events ?? [])
+    .filter((e) => e.name === 'exception')
+    .map((e) => ({ type: e.attributes?.['exception.type'], message: e.attributes?.['exception.message'] }));
 
 export const sql = (s) => String(s.attributes['db.query.text'] ?? s.attributes['db.statement'] ?? '').replace(/\s+/g, ' ').trim();
 

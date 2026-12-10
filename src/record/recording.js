@@ -6,6 +6,9 @@
 //                      did. The story hides hooks: they are setup, not behaviour.
 //   logs               the logs written while it was the active span
 //   flow.*.body        request/response bodies from the http seam
+//   status, events     as OTel has them: the status when it was set, and the span events
+//                      (an exception is the event named `exception`)
+import { SpanStatusCode } from '@opentelemetry/api';
 import { endOrder, recordedLogs, startOrder } from './processor.js';
 import { bodyAttributes } from './seams/http-bodies.js';
 
@@ -34,7 +37,21 @@ const toJson = (s) => ({
     ...bodyAttributes(s.spanContext().spanId),
   },
   scope: s.instrumentationScope.name,
+  ...statusAndEvents(s),
 });
+
+// The span's status, when it was set, and its events, under OTel's own names. The one
+// thing left out is an exception's stack trace: it is long, and different on every machine.
+function statusAndEvents(s) {
+  const events = s.events.map((e) => {
+    const { 'exception.stacktrace': _stack, ...attributes } = e.attributes ?? {};
+    return { name: e.name, time: e.time, attributes };
+  });
+  return {
+    ...(s.status.code !== SpanStatusCode.UNSET && { status: s.status }),
+    ...(events.length > 0 && { events }),
+  };
+}
 
 // The test's own span: the one flow-recording opened, with no parent in the recording
 const rootOf = (spans, byId) => spans.find((s) => s.scope === 'flow-recording' && !byId.has(s.parentSpanId));

@@ -67,6 +67,16 @@ describe('orders', () => {
     expect(await order(1)).toMatchObject({ status: 'paid' });
   });
 
+  it('rejects a payment message with no amount', async () => {
+    await pool.query("insert into orders (item, quantity) values ('book', 2)");
+
+    const rejected = once(payments, 'rejected');
+    broker.publish('payment.received', { orderId: 1 });
+    await rejected;
+
+    expect((await pool.query('select * from payments')).rows).toEqual([]);
+  });
+
   it('marks the order paid when the payment webhook arrives', async () => {
     await pool.query("insert into orders (item, quantity) values ('book', 2)");
 
@@ -80,5 +90,11 @@ describe('orders', () => {
     const response = await request(app).post('/webhooks/payments').send({ orderId: 99, amount: 25 });
 
     expect(response.status).toBe(404);
+  });
+
+  it('answers 500 to an order with no item', async () => {
+    const response = await request(app).post('/orders').send({ quantity: 2 });
+
+    expect(response.status).toBe(500);
   });
 });

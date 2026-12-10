@@ -40,4 +40,23 @@ describe('products', () => {
     expect(response.status).toBe(200);
     expect(response.body).toEqual({ id: 42, name: 'Mechanical keyboard', price: null, available: false });
   });
+
+  it('shows the product without a price when pricing cannot be reached', async () => {
+    catalog().get('/products/42').reply(200, { id: 42, title: 'Mechanical keyboard', stock: 3, weightGrams: 900, supplier: 'acme' });
+    pricing().get('/prices/42').replyWithError('socket hang up');
+
+    const response = await request(app).get('/products/42');
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ id: 42, name: 'Mechanical keyboard', price: null, available: true });
+  });
+
+  it('answers 500 when the catalog fails', async () => {
+    catalog().get('/products/42').reply(500, { message: 'boom' });
+    pricing().get('/prices/42').reply(200, { productId: 42, amountInCents: 8999, currency: 'EUR' });
+
+    const response = await request(app).get('/products/42');
+
+    expect(response.status).toBe(500);
+  });
 });
